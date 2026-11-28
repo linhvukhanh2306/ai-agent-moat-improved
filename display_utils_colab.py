@@ -1,44 +1,88 @@
-from IPython.display import display, HTML
 
-def display_analysis(title, company_name, result, is_summary=False):
-    """
-    Formats and displays the agent's analysis in a structured HTML format for Colab.
-    """
-    print(f"\n--- {title} for {company_name} ---")
-    
-    answer = result if is_summary else result.get('answer', 'No analysis generated.')
-    sources = result.get('sources', []) if not is_summary else []
-    
-    # Determine the border color based on the analysis type
-    if "Devil's Advocate" in title:
-        border_color = '#c74a4a' # Red for the bearish take
-    elif is_summary:
-        border_color = '#007bff' # Blue for the final summary
+import streamlit as st
+
+
+def _clean_markdown(text):
+    """Normalize AI output without damaging headings."""
+
+    if not isinstance(text, str):
+        text = str(text)
+
+    return text.strip()
+
+
+def display_analysis(
+    title,
+    company_name,
+    result,
+    is_summary=False
+):
+    st.subheader(title)
+
+    if is_summary:
+        answer = result
+        sources = []
     else:
-        border_color = '#555' # Default grey
-        
-    # Display the main analysis box
-    display(HTML(f"""
-    <div style="border: 1px solid {border_color}; border-radius: 8px; padding: 20px; max-height: 500px; overflow-y: auto; white-space: pre-wrap; font-family: 'SF Pro Text', 'Inter', sans-serif; line-height: 1.6; background-color: #2c2c2e; color: #f0f0f0;">
-        {answer}
-    </div>
-    """))
-    
-    # Display the numbered list of sources
-    if sources:
-        sources_html = "<div style='margin-top: 10px;'><strong>Sources Used in this Section:</strong><ol style='margin-left: 20px; padding-left: 10px; color: #ccc;'>"
-        for i, source_doc in enumerate(sources):
-            source = source_doc.metadata
-            title_text = str(source.get('title', 'Untitled Source'))
-            published_date_str = str(source.get('published', 'N/A'))
-            
-            # Only show the date part if it's available
-            display_date = f"({published_date_str.split(',')[0]})" if 'N/A' not in published_date_str else ""
-            
-            sources_html += f"""
-            <li style='margin-bottom: 5px;'>
-                <a href='{source.get('source', '#')}' target='_blank' style='color: #8ab4f8;'>{HTML(title_text).data}</a> {display_date}
-            </li>
-            """
-        sources_html += "</ol></div>"
-        display(HTML(sources_html))
+        answer = result.get(
+            "answer",
+            "No analysis generated."
+        )
+
+        sources = result.get("sources", [])
+
+    answer = _clean_markdown(answer)
+
+    with st.container(border=True):
+        st.markdown(answer)
+
+    if not sources:
+        st.info(
+            "No retrieved source documents "
+            "are available for this section."
+        )
+        return
+
+    with st.expander(
+        f"View Sources Used in this Section ({len(sources)})"
+    ):
+        for i, document in enumerate(sources, start=1):
+            metadata = document.metadata
+
+            title_text = metadata.get(
+                "title", "Untitled source"
+            )
+
+            url = metadata.get("source", "")
+            publisher = metadata.get(
+                "publisher", "Unknown"
+            )
+            published = metadata.get(
+                "published", "Not verified"
+            )
+            tier = metadata.get(
+                "tier", "Unknown"
+            )
+            evidence_type = metadata.get(
+                "evidence_type", "unknown"
+            )
+
+            st.markdown(f"**[{i}] {title_text}**")
+
+            st.write(f"Publisher: {publisher}")
+            st.write(f"Publication date: {published}")
+            st.write(f"Search tier: {tier}")
+            st.write(f"Evidence type: {evidence_type}")
+
+            if url.startswith("https://"):
+                st.markdown(
+                    f"[Open original source]({url})"
+                )
+
+            with st.expander(
+                f"View retrieved content [{i}]"
+            ):
+                st.text(
+                    document.page_content[:3000]
+                )
+
+            st.divider()
